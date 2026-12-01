@@ -139,13 +139,20 @@
   }
   function say(text) {
     lastSpoken = text;
-    if (!('speechSynthesis' in window)) return;
-    speechSynthesis.cancel();                 // cut off old speech so taps feel instant
+    if (!('speechSynthesis' in window)) { showNoSpeech(); return; }
+    // Only cancel when something is actually talking; cancel+speak back-to-back can drop speech on Android
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+    speechSynthesis.resume();                 // un-sticks Chrome if it paused itself
     const u = new SpeechSynthesisUtterance(text);
     u.rate = SPEECH_RATE;
+    u.lang = 'en-US';
     if (voice) u.voice = voice;
     speechSynthesis.speak(u);
   }
+  function showNoSpeech() {
+    exprEl.textContent = 'No voice here: open in Chrome or Safari';
+  }
+  if (!('speechSynthesis' in window)) setTimeout(showNoSpeech, 0);
   function numWords(n) {
     const s = String(n);
     return s.startsWith('-') ? 'negative ' + s.slice(1) : s;
@@ -232,13 +239,11 @@
     say("You can't divide by zero");
   }
 
-  // Use pointerdown so taps respond instantly (no 300ms delay)
+  // Speech must start from a "click" on phones/tablets (pointerdown doesn't count as a real tap
+  // for audio permission). touch-action: manipulation removes the old 300ms click delay.
   document.querySelectorAll('button').forEach(btn => {
-    btn.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      btn.classList.add('pressed');
-      press(btn.dataset.k);
-    });
+    btn.addEventListener('click', () => { press(btn.dataset.k); btn.blur(); });
+    btn.addEventListener('pointerdown', () => btn.classList.add('pressed'));
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
       btn.addEventListener(ev, () => btn.classList.remove('pressed')));
   });
